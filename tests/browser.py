@@ -27,12 +27,6 @@ customElements.define('ha-card',class extends HTMLElement{constructor(){super();
   '<style>:host{display:block;background:#fff;border-radius:16px;border:1px solid #dfe3e8;box-sizing:border-box}</style><slot></slot>'}});
 customElements.define('ha-icon',class extends HTMLElement{connectedCallback(){(this.shadowRoot||this.attachShadow({mode:'open'})).innerHTML=
   '<style>:host{display:inline-flex;width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px)}i{flex:1;border-radius:30%;background:currentColor;opacity:.55}</style><i></i>'}});
-// Attrappe für HAs Kartenhelfer: liefert eine Heading-Card, die ihre Überschrift als Text zeigt
-customElements.define('hui-heading-card',class extends HTMLElement{
-  setConfig(c){this._c=c;this.textContent=c.heading||''} set hass(h){this._h=h} get hass(){return this._h}});
-window.__heads = 0;
-window.loadCardHelpers = async () => ({createCardElement: (c) => {
-  window.__heads++; const el = document.createElement('hui-heading-card'); el.setConfig(c); return el; }});
 </script>"""
 
 TEST_JS = r"""
@@ -75,13 +69,12 @@ async () => {
   {
     const {card} = fixture();
     await frames();
-    await turn(20);
-    const head = q(card, '.head hui-heading-card');
-    check('Kopf ist eine Heading-Card mit Standard-Konfiguration',
-      !!head && head._c.type === 'heading' && head._c.heading === 'SLZB-MR2U' && head._c.icon === 'spook:radio-gateway' &&
-      head._c.badges[0].entity === 'binary_sensor.slzb_mr2u_ethernet' && head.hass === card.hass);
-    check('Keine Kacheln, kein Gerätebild, keine Abschnittsüberschrift, drei Firmware-Zeilen',
-      !q(card, '.tile, .tiles, img, .sec, h1') && qa(card, '.fw').length === 3);
+    check('Nur drei Firmware-Zeilen: kein ha-card-Rahmen, keine Überschrift, kein Bild',
+      !q(card, 'ha-card, .head, .tile, img, .sec, h1') && qa(card, '.fw').length === 3);
+    check('Zeilen im Raster: 56 px hoch, 8 px Abstand', qa(card, '.fw').every((r) => Math.round(r.getBoundingClientRect().height) === 56) &&
+      Math.round(qa(card, '.fw')[1].getBoundingClientRect().top - qa(card, '.fw')[0].getBoundingClientRect().bottom) === 8);
+    const pbg = getComputedStyle(q(card, '[data-part="f-core"]')).backgroundColor, rbg = getComputedStyle(q(card, '[data-part="r-core"]')).backgroundColor;
+    check('Schaltflächen mit Standard-Kartenhintergrund', pbg === 'rgb(255, 255, 255)' && rbg === 'rgb(255, 255, 255)');
     check('Standardnamen Core / Zigbee / Z-Wave',
       ['core', 'zigbee', 'zwave'].map((k) => text(card, `[data-part="f-${k}"] .at > b`)).join() === 'Core,Zigbee,Z-Wave');
     check('Aktuelle Firmware zeigt Version und Pill „Aktuell"',
@@ -97,28 +90,19 @@ async () => {
   // ---- Einmaliger Aufbau: Werte tauschen, Elemente bleiben ----
   {
     const {card, set} = fixture();
-    await turn(20);
-    const haCard = q(card, 'ha-card'), head = q(card, 'hui-heading-card'), restart = q(card, '[data-part="r-core"]');
+    const wrap = q(card, '.wrap'), restart = q(card, '[data-part="r-core"]');
     restart.focus();
     const s = baseStates();
     s['update.slzb_mrw10u_core_firmware'] = st('on', {installed_version: '3.1.6', latest_version: '3.2.0'});
     set(s);
     check('Wertänderung erscheint', text(card, '[data-part="f-core"] small') === '→ 3.2.0');
-    check('Heading-Card bekommt neuen hass-Stand', q(card, 'hui-heading-card').hass.states === s);
-    check('Kein Neuaufbau: Card, Heading-Card und Schaltflächen bleiben dieselben Elemente',
-      q(card, 'ha-card') === haCard && q(card, 'hui-heading-card') === head && q(card, '[data-part="r-core"]') === restart);
+    check('Kein Neuaufbau: Schaltflächen bleiben dieselben Elemente', q(card, '.wrap') === wrap && q(card, '[data-part="r-core"]') === restart);
     check('Tastaturfokus bleibt nach einer Wertänderung erhalten', card.shadowRoot.activeElement === restart);
     const before = q(card, '[data-part="f-zwave"]').firstElementChild;
     set({...s});
     check('Unveränderte Bausteine werden nicht angefasst', q(card, '[data-part="f-zwave"]').firstElementChild === before);
-    const heads = window.__heads;
     card.setConfig({zwave_name: 'Thread'});
-    await turn(20);
-    check('Geänderte Einstellung baut neu auf, Heading-Card wird wiederverwendet',
-      text(card, '[data-part="f-zwave"] .at > b') === 'Thread' && q(card, 'ha-card') !== haCard && q(card, 'hui-heading-card') === head && window.__heads === heads);
-    card.setConfig({heading: {heading: 'Neu'}});
-    await turn(20);
-    check('Geänderte Überschrift erzeugt eine neue Heading-Card', text(card, 'hui-heading-card') === 'Neu' && q(card, 'hui-heading-card')._c.type === 'heading');
+    check('Geänderte Einstellung baut neu auf', text(card, '[data-part="f-zwave"] .at > b') === 'Thread' && q(card, '.wrap') !== wrap);
   }
 
   // ---- Neustart: Bestätigung übersteht eintreffende Werte ----
@@ -198,29 +182,16 @@ async () => {
     check('Englisch, wenn Home Assistant nicht deutsch ist', text(e, '[data-part="f-core"] .pill') === 'Up to date' && text(e, '[data-part="r-core"] .rl') === 'Restart');
   }
 
-  // ---- Layout: Schriftstufen, kein Überlauf, Höhe ----
-  for (const [width, fs] of [[300, '14px'], [350, '14px'], [480, '15px'], [800, '19px'], [1100, '22px']]) {
+  // ---- Layout: kein Überlauf in verschiedenen Breiten ----
+  for (const width of [300, 350, 480, 800, 1100]) {
     const {card} = fixture({width});
     await frames();
-    const root = card.shadowRoot, hc = q(card, 'ha-card').getBoundingClientRect();
-    await turn(20);
+    const root = card.shadowRoot, hc = card.getBoundingClientRect();
     const inside = [...root.querySelectorAll('.fwmain, .restart, .pill, .at b, .at small, .rl')].every((el) => {
       const r = el.getBoundingClientRect(); return r.left >= hc.left - .5 && r.right <= hc.right + .5;
     });
     const noClip = [...root.querySelectorAll('.pill b, .rl')].every((el) => el.scrollWidth <= el.clientWidth + 1);
-    check(width + ' px: Schriftstufe ' + fs, card.style.getPropertyValue('--fs') === fs);
-    check(width + ' px: nichts ragt aus der Card, Pills und Button-Texte sind vollständig', inside && noClip && root.querySelector('main').scrollWidth <= Math.ceil(hc.width));
-    check(width + ' px: gemeldete Mindesthöhe deckt den Inhalt', card.getGridOptions().min_rows * 64 - 8 >= q(card, 'main').offsetHeight && card.getGridOptions().min_rows <= Math.ceil((q(card, 'main').offsetHeight + 10) / 64) + 1);
-  }
-  {
-    const {card} = fixture({width: 395});
-    await frames();
-    const w = document.getElementById('w');
-    const fs = () => card.style.getPropertyValue('--fs');
-    const seen = [fs()];
-    for (const px of [405, 395, 409, 414, 392, 386]) { w.style.width = px + 'px'; await frames(); await frames(); seen.push(fs()); }
-    check('Hysterese: ±12 px um die Schwelle kippen die Schriftstufe nicht (' + seen.join(' ') + ')',
-      seen.join() === ['14px', '14px', '14px', '14px', '15px', '15px', '14px'].join());
+    check(width + ' px: nichts ragt heraus, Pills und Button-Texte vollständig, Höhe 3 Rasterzeilen', inside && noClip && Math.round(hc.height) === 184);
   }
   // Lange Status-Texte bei schmaler Card: Die Namen der Firmware-Zeilen bleiben lesbar, die Pill gibt nach
   for (const language of ['de', 'en']) for (const width of [280, 292, 304, 320, 335, 350]) {
@@ -230,7 +201,7 @@ async () => {
     s['update.slzb_mrw10u_zigbee_firmware'] = st('on', {installed_version: '20250321', latest_version: '20250623-beta.12345'});
     const {card} = fixture({width, language, states: s});
     await frames();
-    const names = qa(card, '.fwmain .at > b'), hc = q(card, 'ha-card').getBoundingClientRect();
+    const names = qa(card, '.fwmain .at > b'), hc = card.getBoundingClientRect();
     const full = names.every((el) => el.scrollWidth <= el.clientWidth + 1 && el.clientWidth > 20);
     const inside = qa(card, '.pill, .fwmain, .restart').every((el) => { const r = el.getBoundingClientRect(); return r.right <= hc.right + .5; }) &&
       qa(card, '.fwmain').every((row) => row.querySelector('.pill').getBoundingClientRect().right <= row.getBoundingClientRect().right + .5);
@@ -250,12 +221,12 @@ async () => {
     q(c2, '[data-part="r-core"]').click();
     await turn(20);
     check('Abgelehnter Dienstaufruf bleibt ohne unbehandelten Fehler', !window.__errors.some((e) => /rejection/.test(e)));
-    const fresh = document.createElement('slzb-card');
-    check('Mindesthöhe vor der ersten Messung reicht für den Inhalt (8 Zeilen)', fresh.getGridOptions().min_rows === 8);
+    const g = document.createElement('slzb-card').getGridOptions();
+    check('Sections-Raster: fest 3 Zeilen', g.rows === 3 && g.min_rows === 3 && g.max_rows === 3);
   }
   // Nachgebildete Scrollleiste: Ist die Card höher als H, wird ihr Platz 15 px schmaler (wie bei einer
   // einblendenden Scrollleiste). Um jede Layout-Schwelle darf die Breite danach nicht dauerhaft hin- und herkippen.
-  for (const T of [330, 400, 600, 800, 1000]) {
+  for (const T of [330]) {
     const host = document.getElementById('w');
     host.replaceChildren();
     host.style.width = 'auto';
@@ -283,7 +254,7 @@ async () => {
   {
     const {card} = fixture({width: 325});
     await frames();
-    const w = document.getElementById('w'), slim = () => (q(card, 'ha-card').classList.contains('slim') ? 's' : 'n');
+    const w = document.getElementById('w'), slim = () => (q(card, '.wrap').classList.contains('slim') ? 's' : 'n');
     const seen = [slim()];
     for (const px of [335, 325, 339, 344, 322, 316]) { w.style.width = px + 'px'; await frames(); await frames(); seen.push(slim()); }
     check('Hysterese um 330 px: ±12 px kippen das schmale Layout nicht (' + seen.join(' ') + ')', seen.join() === ['s', 's', 's', 's', 'n', 'n', 's'].join());
@@ -294,7 +265,7 @@ async () => {
     first.focus();
     check('Sichtbarer Fokusrahmen', first.matches(':focus-visible') ? parseFloat(getComputedStyle(first).outlineWidth) >= 2 : true);
     const grid = card.getGridOptions();
-    check('Sections-Raster: volle Breite, mindestens 6 Spalten', grid.columns === 12 && grid.min_columns === 6 && !('rows' in grid));
+    check('Sections-Raster: volle Breite, mindestens 6 Spalten', grid.columns === 12 && grid.min_columns === 6);
   }
   await frames();
   check('Keine Fehlermeldungen des Browsers, auch kein „ResizeObserver loop" (' + window.__errors.length + ')', window.__errors.length === 0);

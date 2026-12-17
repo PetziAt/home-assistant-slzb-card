@@ -1,28 +1,12 @@
 /*
  * SLZB Card – persönlicher Fork (PetziAt) für den SMLIGHT SLZB-MR2U
- * Kopf = eingebettete Heading-Card, darunter Firmware & Neustart für drei Funkteile.
- * Version 3.0.0
+ * Nur die drei Firmware-/Neustart-Zeilen, randlos im Raster wie Tile-Cards (Überschrift = eigene Heading-Card).
+ * Version 3.1.0
  */
 
-const SLZB_VERSION = "3.0.0";
+const SLZB_VERSION = "3.1.0";
 
 const SLZB_DEFAULTS = {
-  // Komplette Heading-Card-Konfiguration (type wird immer auf "heading" gesetzt)
-  heading: {
-    heading_style: "title",
-    heading: "SLZB-MR2U",
-    icon: "spook:radio-gateway",
-    badges: [
-      {
-        type: "entity",
-        show_state: true,
-        show_icon: true,
-        entity: "binary_sensor.slzb_mr2u_ethernet",
-        color: "light-green",
-        state_content: "state",
-      },
-    ],
-  },
   confirm_actions: true,
   core_name: "Core",
   core_icon: "mdi:chip",
@@ -41,7 +25,6 @@ const SLZB_DEFAULTS = {
 // Language: German when Home Assistant uses German, otherwise English.
 const SLZB_I18N={
   "en": {
-    "l_heading": "Heading (heading card configuration)",
     "l_confirm_actions": "Confirm restart with a second tap",
     "l_core_name": "Core: name",
     "l_core_icon": "Core: icon",
@@ -67,10 +50,9 @@ const SLZB_I18N={
     "restart": "Restart",
     "tap_again": "Tap again",
     "sent": "Sent",
-    "description": "SMLIGHT SLZB overview: heading, firmware and restart"
+    "description": "SMLIGHT SLZB: firmware and restart rows"
   },
   "de": {
-    "l_heading": "Überschrift (Heading-Card-Konfiguration)",
     "l_confirm_actions": "Neustart mit zweitem Tippen bestätigen",
     "l_core_name": "Core: Name",
     "l_core_icon": "Core: Symbol",
@@ -96,7 +78,7 @@ const SLZB_I18N={
     "restart": "Neustart",
     "tap_again": "Nochmal tippen",
     "sent": "Gesendet",
-    "description": "SMLIGHT-SLZB-Übersicht: Überschrift, Firmware und Neustart"
+    "description": "SMLIGHT SLZB: Firmware- und Neustart-Zeilen"
   }
 };
 const SLZBLang=(hass)=>String(hass?.locale?.language||hass?.language||globalThis.document?.querySelector?.("home-assistant")?.hass?.locale?.language||globalThis.document?.documentElement?.lang||globalThis.navigator?.language||"en").toLowerCase().startsWith("de")?"de":"en";
@@ -126,7 +108,6 @@ class SlzbCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    if (this._head) this._head.hass = hass;
     this._update();
   }
 
@@ -154,7 +135,6 @@ class SlzbCard extends HTMLElement {
           name: "",
           title: T.s_general,
           schema: [
-            { name: "heading", selector: { object: {} } },
             { name: "confirm_actions", selector: { boolean: {} } },
           ],
         },
@@ -169,32 +149,26 @@ class SlzbCard extends HTMLElement {
     };
   }
 
-  // Masonry-Dashboard: ungefähre Höhe in Zeilen (je ca. 50 px)
+  // Masonry-Dashboard: drei Zeilen à ca. 50 px
   getCardSize() {
-    const h = this.shadowRoot?.querySelector("ha-card")?.offsetHeight;
-    return h ? Math.ceil(h / 50) : 8;
+    return 4;
   }
 
-  // Sections-Dashboard: Höhe ergibt sich aus dem Inhalt; min_rows verhindert, dass im Layout-Editor
-  // weniger Zeilen eingestellt werden, als der Inhalt braucht (sonst ragt die Card in die nächste hinein)
+  // Sections-Dashboard: genau drei Rasterzeilen, je Firmware-Zeile eine – wie drei Tile-Cards untereinander
   getGridOptions() {
-    return { columns: 12, min_columns: 6, min_rows: this._minRows || 8 };
+    return { columns: 12, min_columns: 6, rows: 3, min_rows: 3, max_rows: 3 };
   }
 
   connectedCallback() {
     if (!this._ro && typeof ResizeObserver !== "undefined") {
-      // Im nächsten Bild statt direkt im Callback: Die Schriftstufe ändert die Höhe der Card, und eine Größenänderung
-      // innerhalb des Callbacks meldet der Browser als Fehler ("ResizeObserver loop …")
+      // Im nächsten Bild statt direkt im Callback, sonst meldet der Browser "ResizeObserver loop …"
       this._ro = new ResizeObserver(() => {
         cancelAnimationFrame(this._raf);
-        this._raf = requestAnimationFrame(() => {
-          this._applyTier();
-          this._measure();
-        });
+        this._raf = requestAnimationFrame(() => this._applySlim());
       });
     }
     this._ro?.observe(this);
-    this._applyTier();
+    this._applySlim();
     this._update();
   }
 
@@ -203,38 +177,13 @@ class SlzbCard extends HTMLElement {
     cancelAnimationFrame(this._raf);
   }
 
-  // Schriftstufe nach Breite (14/15/17/19/22 px ab 0/400/600/800/1000 px) mit ±12 px Hysterese: Ändert eine
-  // ein- und ausblendende Scrollleiste die Breite um wenige Pixel, kippt die Stufe nicht hin und her
-  _applyTier() {
+  // Schmales Layout (bis 330 px) mit ±12 px Hysterese, damit eine ein-/ausblendende Scrollleiste nicht kippt
+  _applySlim() {
     const w = this.clientWidth;
     if (!w) return;
-    const T = [0, 400, 600, 800, 1000], S = [14, 15, 17, 19, 22], H = 12;
-    let t = this._tier;
-    if (t === undefined) {
-      t = 0;
-      for (let i = 1; i < T.length; i++) if (w >= T[i]) t = i;
-    } else {
-      while (t < T.length - 1 && w >= T[t + 1] + H) t++;
-      while (t > 0 && w < T[t] - H) t--;
-    }
-    if (t !== this._tier) {
-      this._tier = t;
-      this.style.setProperty("--fs", S[t] + "px");
-    }
-    // Schmales Layout (bis 330 px) ebenfalls mit Hysterese statt per Container-Abfrage: Es ändert die Höhe,
-    // und eine dadurch ein- und ausblendende Scrollleiste würde die Breite sonst endlos um die Schwelle kippen
+    const H = 12;
     this._slim = this._slim === undefined ? w <= 330 : this._slim ? w <= 330 + H : w <= 330 - H;
-    this.shadowRoot.querySelector("ha-card")?.classList.toggle("slim", this._slim);
-  }
-
-  // Natürliche Inhaltshöhe in Grid-Zeilen umrechnen (HA: 56 px Zeile + 8 px Abstand)
-  _measure() {
-    const card = this.shadowRoot?.querySelector("ha-card"), main = card?.querySelector("main");
-    if (!main || !this.clientWidth) return;
-    const cs = getComputedStyle(card), hs = getComputedStyle(this);
-    const h = main.offsetHeight + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
-    const rh = parseFloat(hs.getPropertyValue("--row-height")) || 56, gap = parseFloat(hs.getPropertyValue("--row-gap")) || 8;
-    this._minRows = Math.max(1, Math.ceil((h + gap) / (rh + gap)));
+    this.shadowRoot.querySelector(".wrap")?.classList.toggle("slim", this._slim);
   }
 
   /* ---------- Hilfsfunktionen ---------- */
@@ -326,13 +275,11 @@ class SlzbCard extends HTMLElement {
       this._build(parts);
       return;
     }
-    let changed = false;
     Object.keys(parts).forEach((key) => {
       const now = parts[key], old = this._parts[key];
       if (old && JSON.stringify(old) === JSON.stringify(now)) return;
       const el = this.shadowRoot.querySelector(`[data-part="${key}"]`);
       if (!el) return;
-      changed = true;
       if (key.startsWith("r-")) {
         el.disabled = now.disabled;
         el.title = now.title;
@@ -342,7 +289,6 @@ class SlzbCard extends HTMLElement {
       }
     });
     this._parts = parts;
-    if (changed) this._measure();
   }
 
   _build(parts) {
@@ -361,14 +307,7 @@ class SlzbCard extends HTMLElement {
       })
       .join("");
 
-    this.shadowRoot.innerHTML = `
-      <style>${SlzbCard.css}</style>
-      <ha-card>
-        <main>
-          <div class="head"></div>
-          <section class="fws">${fws}</section>
-        </main>
-      </ha-card>`;
+    this.shadowRoot.innerHTML = `<style>${SlzbCard.css}</style><div class="wrap">${fws}</div>`;
 
     this.shadowRoot.querySelectorAll("[data-more]").forEach((el) => {
       el.addEventListener("click", () => this._moreInfo(el.dataset.more));
@@ -376,39 +315,7 @@ class SlzbCard extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-press]").forEach((el) => {
       el.addEventListener("click", () => this._press(el));
     });
-    this._mountHead();
-    this._ensureHead();
-    this._applyTier();
-    this._measure();
-  }
-
-  /* ---------- Überschrift: echte Heading-Card von Home Assistant ---------- */
-
-  // Wird nur neu erzeugt, wenn sich die Heading-Konfiguration ändert; sonst bekommt sie nur hass
-  async _ensureHead() {
-    const cfg = { ...(this._config.heading || {}), type: "heading" };
-    const key = JSON.stringify(cfg);
-    if (this._headKey === key) return;
-    this._headKey = key;
-    const helpers = await globalThis.window?.loadCardHelpers?.();
-    if (!helpers || this._headKey !== key) return;
-    const el = helpers.createCardElement(cfg);
-    // Nachgeladene Card-Typen melden sich mit ll-rebuild – dann neu erzeugen
-    el.addEventListener("ll-rebuild", (ev) => {
-      ev.stopPropagation();
-      this._headKey = undefined;
-      this._ensureHead();
-    });
-    el.hass = this._hass;
-    this._head = el;
-    this._mountHead();
-  }
-
-  _mountHead() {
-    const slot = this.shadowRoot.querySelector?.(".head");
-    if (!slot || !this._head || this._head.parentNode === slot) return;
-    slot.replaceChildren(this._head);
-    this._measure();
+    this._applySlim();
   }
 
   /* ---------- Aktionen ---------- */
@@ -456,71 +363,70 @@ class SlzbCard extends HTMLElement {
   static get css() {
     return `
       :host {
-        display: block; width: 100%; height: 100%; container-type: inline-size;
+        display: block; width: 100%; height: 100%;
         --txt: var(--primary-text-color, #111);
         --mut: var(--secondary-text-color, #777);
         --pri: var(--primary-color, #03a9f4);
         --ok: var(--success-color, #4caf50);
         --warn: var(--warning-color, #ff9800);
         --err: var(--error-color, #f44336);
-        --line: color-mix(in srgb, var(--txt) 12%, transparent);
-        --fill: color-mix(in srgb, var(--txt) 5%, transparent);
-        --fill-hi: color-mix(in srgb, var(--txt) 10%, transparent);
+        --hover: color-mix(in srgb, var(--txt) 6%, transparent);
       }
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
       button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; text-align: left; border: 0; background: none; padding: 0; margin: 0; }
-      /* Hintergrund, Rand und Radius kommen vom Theme */
-      ha-card { position: relative; height: 100%; font-size: var(--fs, 14px); overflow: hidden; color: var(--txt); }
-      main { position: relative; z-index: 1; padding: 16px; display: grid; gap: .6em; }
-      .tone-primary { --t: var(--pri); } .tone-success { --t: var(--ok); } .tone-warning { --t: var(--warn); }
-      .tone-error { --t: var(--err); } .tone-neutral { --t: var(--mut); }
-      .panel { background: var(--fill); border: 1px solid var(--line); border-radius: 1.1em; }
-      .chip {
-        flex: none; display: grid; place-items: center; width: 2.1em; height: 2.1em; border-radius: .65em;
-        background: color-mix(in srgb, var(--t, var(--pri)) 18%, transparent); color: var(--t, var(--pri));
+      /* Kein eigener Kartenrahmen: drei Zeilen im Abschnittsraster (Zeilenhöhe/-abstand wie Tile-Cards) */
+      .wrap {
+        height: 100%; display: grid; gap: var(--row-gap, 8px);
+        grid-template-rows: repeat(3, minmax(var(--row-height, 56px), 1fr));
+        font-size: 14px; color: var(--txt);
       }
-      .chip ha-icon { --mdc-icon-size: 1.3em; }
-
-      /* Kopf: Heading-Card bringt ihr eigenes Styling mit */
-      .head:empty { display: none; }
-      .at { display: grid; gap: .1em; min-width: 0; flex: 1; }
-      .at b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .at small { color: var(--mut); font-size: .85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .fwmain:active, .restart:active { background: var(--fill-hi); transform: scale(.985); }
-      @media (hover: hover) { .fwmain:hover, .restart:hover { background: var(--fill-hi); } }
-      .fwmain:focus-visible, .restart:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
-
-      /* Firmware-Zeilen */
-      .fws { display: grid; gap: .6em; }
-      .fw { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6em; }
-      .fwmain { min-width: 0; min-height: 4.2em; display: flex; align-items: center; gap: .7em; padding: .6em .8em; }
-      .fwmain .at { min-width: 3.8em; }
+      .tone-success { --t: var(--ok); } .tone-warning { --t: var(--warn); }
+      .tone-error { --t: var(--err); } .tone-neutral { --t: var(--mut); }
+      /* Jede Schaltfläche sieht aus wie eine HA-Karte (Theme-Variablen von ha-card) */
+      .panel {
+        background: var(--ha-card-background, var(--card-background-color, #fff));
+        border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, #e0e0e0));
+        border-radius: var(--ha-card-border-radius, 12px);
+        box-shadow: var(--ha-card-box-shadow, none);
+        transition: background-image .15s, border-color .15s, color .15s;
+      }
+      .chip {
+        flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+        background: color-mix(in srgb, var(--t, var(--pri)) 20%, transparent); color: var(--t, var(--pri));
+        --mdc-icon-size: 24px;
+      }
+      .fw { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--column-gap, 8px); min-height: 0; }
+      .fwmain { min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 10px; }
+      .at { display: grid; min-width: 3.8em; flex: 1; line-height: 1.3; }
+      .at b { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .at small { color: var(--mut); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .pill {
-        flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: .5em; min-height: 2em; padding: .15em .8em .15em .6em; border-radius: 999px;
+        flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: .45em; height: 28px; padding: 0 .75em 0 .6em; border-radius: 999px;
         background: color-mix(in srgb, var(--t) 16%, transparent); border: 1px solid color-mix(in srgb, var(--t) 40%, transparent);
       }
-      .pill b { min-width: 0; font-weight: 600; font-size: .9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-      .dot { flex: none; width: .6em; height: .6em; border-radius: 50%; background: var(--t); box-shadow: 0 0 .55em .05em color-mix(in srgb, var(--t) 70%, transparent); }
-      .bar { display: block; height: .3em; border-radius: .2em; margin-top: .25em; background: var(--line); overflow: hidden; }
+      .pill b { min-width: 0; font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+      .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--t); box-shadow: 0 0 6px 0 color-mix(in srgb, var(--t) 70%, transparent); }
+      .bar { display: block; height: 3px; border-radius: 2px; margin-top: 2px; background: var(--divider-color, #e0e0e0); overflow: hidden; }
       .bar u { display: block; height: 100%; border-radius: inherit; background: var(--t); text-decoration: none; }
       .restart {
-        min-width: 5.4em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15em;
-        padding: .5em .7em; color: var(--mut); --mdc-icon-size: 1.4em;
-        transition: background .15s, color .15s, border-color .15s;
+        min-width: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+        padding: 0 10px; color: var(--mut); --mdc-icon-size: 22px;
       }
-      .restart .rl { font-size: .8em; font-weight: 600; white-space: nowrap; }
+      .restart .rl { font-size: 12px; font-weight: 500; white-space: nowrap; }
       .restart[disabled] { opacity: .4; pointer-events: none; }
-      .restart.arm { background: color-mix(in srgb, var(--err) 18%, transparent); border-color: var(--err); color: var(--err); }
-      .restart.sent { background: color-mix(in srgb, var(--ok) 18%, transparent); border-color: var(--ok); color: var(--ok); }
+      .fwmain:active, .restart:active { background-image: linear-gradient(var(--hover), var(--hover)); transform: scale(.985); }
+      @media (hover: hover) { .fwmain:hover, .restart:hover { background-image: linear-gradient(var(--hover), var(--hover)); } }
+      .fwmain:focus-visible, .restart:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
+      .restart.arm { background: color-mix(in srgb, var(--err) 18%, var(--ha-card-background, var(--card-background-color, #fff))); border-color: var(--err); color: var(--err); }
+      .restart.sent { background: color-mix(in srgb, var(--ok) 18%, var(--ha-card-background, var(--card-background-color, #fff))); border-color: var(--ok); color: var(--ok); }
 
-      /* sehr schmal (Klasse setzt _applyTier() mit Hysterese): Pill enger, damit Name und Version lesbar bleiben */
-      .slim main { padding: 12px; }
-      .slim .pill { gap: .35em; padding: .1em .6em .1em .45em; }
-      .slim .restart { min-width: 4.8em; }
-      .slim .fwmain { gap: .5em; padding: .6em; }
+      /* sehr schmal (Klasse setzt _applySlim() mit Hysterese): Symbol weg, Pill enger */
+      .slim .pill { gap: .35em; padding: 0 .55em 0 .45em; }
+      .slim .restart { min-width: 64px; padding: 0 6px; }
+      .slim .fwmain { gap: 8px; padding: 0 8px; }
       .slim .fwmain > .chip { display: none; }
       @media (prefers-reduced-motion: reduce) {
-        .restart { transition: none; }
+        .panel { transition: none; }
         .fwmain:active, .restart:active { transform: none; }
       }
     `;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.0 - 2026-12-17 (Fork PetziAt)
+
+- Eingebettete Heading-Card wieder entfernt (Überschrift kommt als eigene Heading-Card in den Abschnitt); Option `heading` entfällt.
+- Kein eigener Kartenrahmen mehr: drei Zeilen randlos im Abschnittsraster (56 px Zeile, 8 px Abstand), Schaltflächen mit Standard-Kartenhintergrund – wie drei Tile-Cards. Feste Größe 3 Rasterzeilen, Schrift nicht mehr breitenabhängig.
+
 ## 3.0.0 - 2026-12-17 (Fork PetziAt)
 
 - Kopf ersetzt durch eine eingebettete HA-Heading-Card (`heading:` nimmt die komplette Heading-Card-Konfiguration; Standard: SLZB-MR2U mit Ethernet-Badge). Titel, Untertitel und Gerätebild entfallen.

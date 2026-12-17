@@ -54,24 +54,10 @@ test("configured entity identifier is escaped in data attributes", () => {
   assert.match(card.shadowRoot.innerHTML, /data-more="&quot;&gt;&lt;img/);
 });
 
-test("heading card is created via HA helpers and always typed as heading", async () => {
-  const created = [];
-  const win = { loadCardHelpers: async () => ({ createCardElement: (c) => { created.push(c); return { addEventListener() {} }; } }) };
-  const card = loadCard(win);
-  card.setConfig({ heading: { type: "custom:other", heading: attack } });
-  card.hass = { states: {}, language: "de", locale: { language: "de" } };
-  await new Promise((r) => setImmediate(r));
-  assert.equal(created.length, 1);
-  assert.equal(created[0].type, "heading");
-  assert.equal(created[0].heading, attack);
-  card.hass = { states: {}, language: "de", locale: { language: "de" } };
-  await new Promise((r) => setImmediate(r));
-  assert.equal(created.length, 1, "same heading config must not recreate the card");
-});
-
-test("without HA helpers the card renders without throwing", () => {
+test("without a card frame the rows still render", () => {
   const card = render({});
-  assert.match(card.shadowRoot.innerHTML, /class="head"/);
+  assert.match(card.shadowRoot.innerHTML, /class="wrap"/);
+  assert.doesNotMatch(card.shadowRoot.innerHTML, /ha-card>|class="head"/);
 });
 
 test("restart confirmation requires a second activation before the service call", () => {
