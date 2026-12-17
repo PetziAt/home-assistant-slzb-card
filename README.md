@@ -6,6 +6,38 @@
 
 **English** | [Deutsch](https://github.com/BeGiBue/home-assistant-slzb-card#deutsch)
 
+## Fork-Konfiguration (PetziAt, ab 3.0.0)
+
+```yaml
+type: custom:slzb-card
+heading:                     # komplette Heading-Card-Konfiguration, type wird erzwungen
+  heading_style: title
+  heading: SLZB-MR2U
+  icon: spook:radio-gateway
+  badges:
+    - type: entity
+      entity: binary_sensor.slzb_mr2u_ethernet
+      show_state: true
+      show_icon: true
+      color: light-green
+      state_content: state
+confirm_actions: true
+core_name: Core
+core_icon: mdi:chip
+core_update_entity: update.…
+core_restart_entity: button.…
+zigbee_name: Zigbee
+zigbee_icon: mdi:zigbee
+zigbee_update_entity: update.…
+zigbee_restart_entity: button.…
+zwave_name: Thread           # zweiter Funkteil, frei benennbar
+zwave_icon: mdi:…
+zwave_update_entity: update.…
+zwave_restart_entity: button.…
+```
+
+Die Abschnitte unten beschreiben das Upstream-Original (Kacheln, Bild, Titel) und gelten für diesen Fork nur noch teilweise.
+
 ## English
 
 Overview card for the SMLIGHT SLZB-MRW10U (PoE device with Zigbee, Z-Wave and Thread) in Home Assistant.

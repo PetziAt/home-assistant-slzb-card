@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 // Exercise the actual rendering sink without a browser or npm dependencies.
 // Browser layout and the Home Assistant backend remain separate release checks.
-function loadCard() {
+function loadCard(win = {}) {
   const definitions = new Map();
   const context = {
     HTMLElement: class {
@@ -15,7 +15,7 @@ function loadCard() {
       dispatchEvent(event) { this.lastEvent = event; }
     },
     customElements: { get: (name) => definitions.get(name), define: (name, card) => definitions.set(name, card) },
-    window: {}, console: { info() {} },
+    window: win, console: { info() {} },
     CustomEvent: class { constructor(type, options) { this.type = type; Object.assign(this, options); } },
     setTimeout: () => 0, clearTimeout() {},
   };
@@ -36,43 +36,42 @@ function assertEscaped(html) {
   assert.match(html, /&lt;script&gt;/);
 }
 
-test("configuration text and attribute delimiters remain escaped at the DOM sink", () => {
-  const card = render({ name: attack, title: attack, subtitle: attack, memory_title: attack, disk_title: attack, icon: attack });
+test("configured names and icons remain escaped at the DOM sink", () => {
+  const card = render({ core_name: attack, zigbee_name: attack, zwave_name: attack, zwave_icon: attack });
   assertEscaped(card.shadowRoot.innerHTML);
 });
 
-test("entity state and unit markup remain text", () => {
-  const card = render({ mode_entity: "sensor.adversarial" }, {
-    "sensor.adversarial": { state: attack, attributes: { unit_of_measurement: attack, icon: attack } },
+test("update versions remain text", () => {
+  const card = render({ core_update_entity: "update.adversarial" }, {
+    "update.adversarial": { state: "on", attributes: { installed_version: attack, latest_version: attack } },
   });
   assertEscaped(card.shadowRoot.innerHTML);
-});
-
-test("numeric values cannot introduce markup through their unit", () => {
-  const card = render({ mode_entity: "sensor.unit" }, {
-    "sensor.unit": { state: "12", attributes: { unit_of_measurement: attack, icon: attack } },
-  });
-  assertEscaped(card.shadowRoot.innerHTML);
-});
-
-test("configured image URL cannot break out of its quoted src attribute", () => {
-  const card = render({ image_url: attack, image_mode: "inline", show_image: true });
-  const html = card.shadowRoot.innerHTML;
-  assertEscaped(html);
-  assert.match(html, /src="&quot;&gt;&lt;img/);
 });
 
 test("configured entity identifier is escaped in data attributes", () => {
-  const card = render({ mode_entity: attack });
+  const card = render({ core_update_entity: attack, core_restart_entity: attack });
   assertEscaped(card.shadowRoot.innerHTML);
   assert.match(card.shadowRoot.innerHTML, /data-more="&quot;&gt;&lt;img/);
 });
 
-test("radio sensor name is escaped in the firmware label", () => {
-  const card = render({ zigbee_type_entity: "sensor.radio" }, {
-    "sensor.radio": { state: attack, attributes: {} },
-  });
-  assertEscaped(card.shadowRoot.innerHTML);
+test("heading card is created via HA helpers and always typed as heading", async () => {
+  const created = [];
+  const win = { loadCardHelpers: async () => ({ createCardElement: (c) => { created.push(c); return { addEventListener() {} }; } }) };
+  const card = loadCard(win);
+  card.setConfig({ heading: { type: "custom:other", heading: attack } });
+  card.hass = { states: {}, language: "de", locale: { language: "de" } };
+  await new Promise((r) => setImmediate(r));
+  assert.equal(created.length, 1);
+  assert.equal(created[0].type, "heading");
+  assert.equal(created[0].heading, attack);
+  card.hass = { states: {}, language: "de", locale: { language: "de" } };
+  await new Promise((r) => setImmediate(r));
+  assert.equal(created.length, 1, "same heading config must not recreate the card");
+});
+
+test("without HA helpers the card renders without throwing", () => {
+  const card = render({});
+  assert.match(card.shadowRoot.innerHTML, /class="head"/);
 });
 
 test("restart confirmation requires a second activation before the service call", () => {

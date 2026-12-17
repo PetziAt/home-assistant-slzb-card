@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0 - 2026-12-17 (Fork PetziAt)
+
+- Kopf ersetzt durch eine eingebettete HA-Heading-Card (`heading:` nimmt die komplette Heading-Card-Konfiguration; Standard: SLZB-MR2U mit Ethernet-Badge). Titel, Untertitel und Gerätebild entfallen.
+- Abschnitt „Verbindung" (Kacheln) entfernt; Optionen `connection_entity`, `mode_entity`, `channel_entity`, `zigbee_type_entity` entfallen.
+- Firmware-Bereich ohne Überschrift; Name und Symbol je Zeile konfigurierbar (`core_name/_icon`, `zigbee_name/_icon`, `zwave_name/_icon`), z. B. `zwave_name: Thread`.
+
 ## 2.2.1 - 2026-11-20
 
 - Maintenance: test and build tools updated, no functional changes. / Wartung: Test- und Build-Werkzeuge aktualisiert, keine Änderungen an der Funktion.

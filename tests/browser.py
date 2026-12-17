@@ -27,6 +27,12 @@ customElements.define('ha-card',class extends HTMLElement{constructor(){super();
   '<style>:host{display:block;background:#fff;border-radius:16px;border:1px solid #dfe3e8;box-sizing:border-box}</style><slot></slot>'}});
 customElements.define('ha-icon',class extends HTMLElement{connectedCallback(){(this.shadowRoot||this.attachShadow({mode:'open'})).innerHTML=
   '<style>:host{display:inline-flex;width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px)}i{flex:1;border-radius:30%;background:currentColor;opacity:.55}</style><i></i>'}});
+// Attrappe für HAs Kartenhelfer: liefert eine Heading-Card, die ihre Überschrift als Text zeigt
+customElements.define('hui-heading-card',class extends HTMLElement{
+  setConfig(c){this._c=c;this.textContent=c.heading||''} set hass(h){this._h=h} get hass(){return this._h}});
+window.__heads = 0;
+window.loadCardHelpers = async () => ({createCardElement: (c) => {
+  window.__heads++; const el = document.createElement('hui-heading-card'); el.setConfig(c); return el; }});
 </script>"""
 
 TEST_JS = r"""
@@ -69,10 +75,15 @@ async () => {
   {
     const {card} = fixture();
     await frames();
-    check('Titel, vier Kacheln und drei Firmware-Zeilen vorhanden',
-      text(card, 'h1') === 'SLZB-MRW10U' && card.shadowRoot.querySelectorAll('.tile').length === 4 &&
-      card.shadowRoot.querySelectorAll('.fw').length === 3);
-    check('Verbindung grün und als verbunden markiert', q(card, '[data-part="t-connection_entity"]').classList.contains('tone-success'));
+    await turn(20);
+    const head = q(card, '.head hui-heading-card');
+    check('Kopf ist eine Heading-Card mit Standard-Konfiguration',
+      !!head && head._c.type === 'heading' && head._c.heading === 'SLZB-MR2U' && head._c.icon === 'spook:radio-gateway' &&
+      head._c.badges[0].entity === 'binary_sensor.slzb_mr2u_ethernet' && head.hass === card.hass);
+    check('Keine Kacheln, kein Gerätebild, keine Abschnittsüberschrift, drei Firmware-Zeilen',
+      !q(card, '.tile, .tiles, img, .sec, h1') && qa(card, '.fw').length === 3);
+    check('Standardnamen Core / Zigbee / Z-Wave',
+      ['core', 'zigbee', 'zwave'].map((k) => text(card, `[data-part="f-${k}"] .at > b`)).join() === 'Core,Zigbee,Z-Wave');
     check('Aktuelle Firmware zeigt Version und Pill „Aktuell"',
       text(card, '[data-part="f-core"] small') === '3.1.6' && text(card, '[data-part="f-core"] .pill') === 'Aktuell');
     check('Verfügbares Update zeigt neue Version und Pill „Update"',
@@ -86,22 +97,28 @@ async () => {
   // ---- Einmaliger Aufbau: Werte tauschen, Elemente bleiben ----
   {
     const {card, set} = fixture();
-    const haCard = q(card, 'ha-card'), img = q(card, 'img'), restart = q(card, '[data-part="r-core"]'), tile = q(card, '[data-part="t-mode_entity"]');
-    tile.focus();
+    await turn(20);
+    const haCard = q(card, 'ha-card'), head = q(card, 'hui-heading-card'), restart = q(card, '[data-part="r-core"]');
+    restart.focus();
     const s = baseStates();
-    s['sensor.slzb_mrw10u_verbindungsmodus'] = st('WLAN');
-    s['binary_sensor.slzb_mrw10u_internet'] = st('off');
+    s['update.slzb_mrw10u_core_firmware'] = st('on', {installed_version: '3.1.6', latest_version: '3.2.0'});
     set(s);
-    check('Wertänderung erscheint', text(card, '[data-part="t-mode_entity"] b') === 'WLAN');
-    check('Getrennte Verbindung wird rot', q(card, '[data-part="t-connection_entity"]').classList.contains('tone-error'));
-    check('Kein Neuaufbau: Card, Bild und Schaltflächen bleiben dieselben Elemente',
-      q(card, 'ha-card') === haCard && q(card, 'img') === img && q(card, '[data-part="r-core"]') === restart && q(card, '[data-part="t-mode_entity"]') === tile);
-    check('Tastaturfokus bleibt nach einer Wertänderung erhalten', card.shadowRoot.activeElement === tile);
+    check('Wertänderung erscheint', text(card, '[data-part="f-core"] small') === '→ 3.2.0');
+    check('Heading-Card bekommt neuen hass-Stand', q(card, 'hui-heading-card').hass.states === s);
+    check('Kein Neuaufbau: Card, Heading-Card und Schaltflächen bleiben dieselben Elemente',
+      q(card, 'ha-card') === haCard && q(card, 'hui-heading-card') === head && q(card, '[data-part="r-core"]') === restart);
+    check('Tastaturfokus bleibt nach einer Wertänderung erhalten', card.shadowRoot.activeElement === restart);
     const before = q(card, '[data-part="f-zwave"]').firstElementChild;
     set({...s});
     check('Unveränderte Bausteine werden nicht angefasst', q(card, '[data-part="f-zwave"]').firstElementChild === before);
-    card.setConfig({title: 'Neu'});
-    check('Geänderte Einstellung baut neu auf', text(card, 'h1') === 'Neu' && q(card, 'ha-card') !== haCard);
+    const heads = window.__heads;
+    card.setConfig({zwave_name: 'Thread'});
+    await turn(20);
+    check('Geänderte Einstellung baut neu auf, Heading-Card wird wiederverwendet',
+      text(card, '[data-part="f-zwave"] .at > b') === 'Thread' && q(card, 'ha-card') !== haCard && q(card, 'hui-heading-card') === head && window.__heads === heads);
+    card.setConfig({heading: {heading: 'Neu'}});
+    await turn(20);
+    check('Geänderte Überschrift erzeugt eine neue Heading-Card', text(card, 'hui-heading-card') === 'Neu' && q(card, 'hui-heading-card')._c.type === 'heading');
   }
 
   // ---- Neustart: Bestätigung übersteht eintreffende Werte ----
@@ -111,7 +128,6 @@ async () => {
     btn.click();
     check('Erstes Tippen schaltet nur scharf', btn.classList.contains('arm') && calls.length === 0 && text(card, '[data-part="r-zigbee"] .rl') === 'Nochmal tippen');
     const s = baseStates();
-    s['sensor.slzb_mrw10u_verbindungsmodus'] = st('WLAN');
     s['update.slzb_mrw10u_zigbee_firmware'] = st('on', {installed_version: '20250321', latest_version: '20250701'});
     set(s);
     check('Bestätigung bleibt bei eintreffenden Werten stehen', q(card, '[data-part="r-zigbee"]') === btn && btn.classList.contains('arm'));
@@ -129,13 +145,13 @@ async () => {
     const s = baseStates();
     s['button.slzb_mrw10u_kern_neustart'] = st('unavailable');
     s['update.slzb_mrw10u_core_firmware'] = st('unavailable');
-    delete s['sensor.slzb_mrw10u_firmware_kanal'];
+    delete s['update.slzb_mrw10u_z_wave_firmware'];
     set(s);
     const btn = q(card, '[data-part="r-core"]');
     btn.click();
     check('Nicht verfügbarer Neustart-Button ist gesperrt', btn.disabled && calls.length === 0 && !btn.classList.contains('arm'));
     check('Nicht verfügbares Update wird als solches gezeigt', text(card, '[data-part="f-core"] .pill') === 'nicht verfügbar');
-    check('Fehlende Entität wird als „nicht gefunden" gezeigt', text(card, '[data-part="t-channel_entity"] b') === 'nicht gefunden');
+    check('Fehlende Entität wird als „nicht gefunden" gezeigt', text(card, '[data-part="f-zwave"] .pill') === 'nicht gefunden');
     set(baseStates());
     check('Button wird wieder freigegeben', !q(card, '[data-part="r-core"]').disabled && text(card, '[data-part="f-core"] .pill') === 'Aktuell');
   }
@@ -158,34 +174,26 @@ async () => {
   // ---- HTML-Injection: erster Aufbau und Aktualisierung ----
   {
     const s = baseStates();
-    const {card, set} = fixture({config: {title: attack, subtitle: attack, image_url: attack, core_restart_entity: 'button.x' + attack}, states: s});
+    const {card, set} = fixture({config: {zwave_name: attack, zwave_icon: attack, core_restart_entity: 'button.x' + attack}, states: s});
     await turn(50);
-    check('Injection über Konfiguration bleibt Text', clean(card.shadowRoot) && text(card, 'h1').includes('<img id="injected"'));
+    check('Injection über Konfiguration bleibt Text', clean(card.shadowRoot) && text(card, '[data-part="f-zwave"] .at > b').includes('<img id="injected"') &&
+      q(card, '[data-part="r-zwave"]').title.includes('<img id="injected"'));
     const {card: c2, set: set2} = fixture();
     const s2 = baseStates();
-    s2['sensor.slzb_mrw10u_verbindungsmodus'] = st(attack, {icon: attack});
-    s2['sensor.slzb_mrw10u_zigbee_typ'] = st(attack);
     s2['update.slzb_mrw10u_core_firmware'] = st('off', {installed_version: attack, latest_version: attack});
     s2['update.slzb_mrw10u_zigbee_firmware'] = st('on', {installed_version: '1', latest_version: attack});
     set2(s2);
     await turn(50);
     check('Injection über Zustände und Attribute bleibt bei der Aktualisierung Text',
-      clean(c2.shadowRoot) && text(c2, '[data-part="t-mode_entity"] b').includes('<img id="injected"') &&
-      text(c2, '[data-part="f-core"] small').includes('<img id="injected"') && text(c2, '[data-part="f-zigbee"] b').includes('<img id="injected"'));
-    check('Hinweistext des Neustart-Buttons folgt dem Funkstandard als Text', q(c2, '[data-part="r-zigbee"]').title.includes('<img id="injected"'));
+      clean(c2.shadowRoot) && text(c2, '[data-part="f-core"] small').includes('<img id="injected"') && text(c2, '[data-part="f-zigbee"] small').includes('<img id="injected"'));
   }
 
-  // ---- Bild-Optionen und Sprache ----
+  // ---- Namen, Symbole und Sprache ----
   {
-    const a = fixture({config: {image_mode: 'inline'}}).card;
-    check('Bild neben dem Titel', !!q(a, '.art img') && !q(a, '.bgimg'));
-    const b = fixture({config: {show_image: false}}).card;
-    check('Bild abschaltbar', !q(b, 'img'));
-    const c = fixture({config: {image_opacity: 0.3}}).card;
-    check('Deckkraft des Hintergrundbilds einstellbar', q(c, '.bgimg').style.opacity === '0.3');
-    const d = fixture({config: {image_url: '/gibt-es-nicht.png'}}).card;
-    await turn(400);
-    check('Fehlendes eigenes Bild fällt auf das eingebettete zurück', q(d, 'img').getAttribute('src').startsWith('data:image/'));
+    const a = fixture({config: {zwave_name: 'Thread', zwave_icon: 'mdi:access-point', zigbee_name: 'ZB'}}).card;
+    check('Namen und Symbole konfigurierbar', text(a, '[data-part="f-zwave"] .at > b') === 'Thread' &&
+      q(a, '[data-part="f-zwave"] .chip ha-icon').getAttribute('icon') === 'mdi:access-point' &&
+      text(a, '[data-part="f-zigbee"] .at > b') === 'ZB' && q(a, '[data-part="r-zwave"]').title === 'Thread neu starten');
     const e = fixture({language: 'en'}).card;
     check('Englisch, wenn Home Assistant nicht deutsch ist', text(e, '[data-part="f-core"] .pill') === 'Up to date' && text(e, '[data-part="r-core"] .rl') === 'Restart');
   }
@@ -195,14 +203,13 @@ async () => {
     const {card} = fixture({width});
     await frames();
     const root = card.shadowRoot, hc = q(card, 'ha-card').getBoundingClientRect();
-    const inside = [...root.querySelectorAll('.tile, .fwmain, .restart, .pill, h1, .at b, .at small, .rl')].every((el) => {
+    await turn(20);
+    const inside = [...root.querySelectorAll('.fwmain, .restart, .pill, .at b, .at small, .rl')].every((el) => {
       const r = el.getBoundingClientRect(); return r.left >= hc.left - .5 && r.right <= hc.right + .5;
     });
     const noClip = [...root.querySelectorAll('.pill b, .rl')].every((el) => el.scrollWidth <= el.clientWidth + 1);
-    const bg = q(card, '.bgimg').getBoundingClientRect(), tiles = q(card, '.tiles').getBoundingClientRect();
     check(width + ' px: Schriftstufe ' + fs, card.style.getPropertyValue('--fs') === fs);
     check(width + ' px: nichts ragt aus der Card, Pills und Button-Texte sind vollständig', inside && noClip && root.querySelector('main').scrollWidth <= Math.ceil(hc.width));
-    check(width + ' px: Gerätebild bleibt im Kopfbereich', bg.bottom <= tiles.top + 1);
     check(width + ' px: gemeldete Mindesthöhe deckt den Inhalt', card.getGridOptions().min_rows * 64 - 8 >= q(card, 'main').offsetHeight && card.getGridOptions().min_rows <= Math.ceil((q(card, 'main').offsetHeight + 10) / 64) + 1);
   }
   {
@@ -283,7 +290,7 @@ async () => {
   }
   {
     const {card} = fixture({width: 350});
-    const first = q(card, '.tile');
+    const first = q(card, '.fwmain');
     first.focus();
     check('Sichtbarer Fokusrahmen', first.matches(':focus-visible') ? parseFloat(getComputedStyle(first).outlineWidth) >= 2 : true);
     const grid = card.getGridOptions();
