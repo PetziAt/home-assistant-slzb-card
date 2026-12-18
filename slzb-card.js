@@ -1,10 +1,10 @@
 /*
  * SLZB Card – persönlicher Fork (PetziAt) für den SMLIGHT SLZB-MR2U
  * Nur die drei Firmware-/Neustart-Zeilen, randlos im Raster wie Tile-Cards (Überschrift = eigene Heading-Card).
- * Version 3.1.0
+ * Version 3.1.1
  */
 
-const SLZB_VERSION = "3.1.0";
+const SLZB_VERSION = "3.1.1";
 
 const SLZB_DEFAULTS = {
   confirm_actions: true,
@@ -48,7 +48,7 @@ const SLZB_I18N={
     "up_to_date": "Up to date",
     "restart_title": "Restart {label}",
     "restart": "Restart",
-    "tap_again": "Tap again",
+    "tap_again": "Confirm",
     "sent": "Sent",
     "description": "SMLIGHT SLZB: firmware and restart rows"
   },
@@ -76,7 +76,7 @@ const SLZB_I18N={
     "up_to_date": "Aktuell",
     "restart_title": "{label} neu starten",
     "restart": "Neustart",
-    "tap_again": "Nochmal tippen",
+    "tap_again": "Bestätigen",
     "sent": "Gesendet",
     "description": "SMLIGHT SLZB: Firmware- und Neustart-Zeilen"
   }
@@ -264,7 +264,7 @@ class SlzbCard extends HTMLElement {
 
   // Die Card wird nur einmal aufgebaut (und neu bei geänderter Konfiguration oder Sprache). Danach tauscht
   // _update() nur den Inhalt der Bausteine, deren Stand sich geändert hat. Die Schaltflächen selbst bleiben
-  // bestehen: Fokus und ein laufendes "Nochmal tippen" überstehen eintreffende Werte.
+  // bestehen: Fokus und ein laufendes "Bestätigen" überstehen eintreffende Werte.
   _update() {
     if (!this._hass) return;
     const sig = JSON.stringify([SLZBLang(this._hass), this._config]);
@@ -329,7 +329,7 @@ class SlzbCard extends HTMLElement {
 
   _press(btn) {
     const id = btn.dataset.press;
-    // Während "Gesendet" angezeigt wird, zählt ein weiteres Tippen nicht (sonst stünde "Nochmal tippen" in Grün da)
+    // Während "Gesendet" angezeigt wird, zählt ein weiteres Tippen nicht (sonst stünde "Bestätigen" in Grün da)
     if (!id || btn.disabled || !this._hass || btn.classList.contains("sent")) return;
     const label = btn.querySelector(".rl");
     const T = SLZBT(this._hass);
@@ -408,8 +408,9 @@ class SlzbCard extends HTMLElement {
       .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--t); box-shadow: 0 0 6px 0 color-mix(in srgb, var(--t) 70%, transparent); }
       .bar { display: block; height: 3px; border-radius: 2px; margin-top: 2px; background: var(--divider-color, #e0e0e0); overflow: hidden; }
       .bar u { display: block; height: 100%; border-radius: inherit; background: var(--t); text-decoration: none; }
+      /* Feste Breite: "Neustart", "Bestätigen" und "Gesendet" verschieben die Zeile nicht */
       .restart {
-        min-width: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+        width: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
         padding: 0 10px; color: var(--mut); --mdc-icon-size: 22px;
       }
       .restart .rl { font-size: 12px; font-weight: 500; white-space: nowrap; }
@@ -422,7 +423,7 @@ class SlzbCard extends HTMLElement {
 
       /* sehr schmal (Klasse setzt _applySlim() mit Hysterese): Symbol weg, Pill enger */
       .slim .pill { gap: .35em; padding: 0 .55em 0 .45em; }
-      .slim .restart { min-width: 64px; padding: 0 6px; }
+      .slim .restart { width: 76px; padding: 0 4px; }
       .slim .fwmain { gap: 8px; padding: 0 8px; }
       .slim .fwmain > .chip { display: none; }
       @media (prefers-reduced-motion: reduce) {

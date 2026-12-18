@@ -108,9 +108,11 @@ async () => {
   // ---- Neustart: Bestätigung übersteht eintreffende Werte ----
   {
     const {card, calls, set} = fixture();
-    const btn = q(card, '[data-part="r-zigbee"]');
+    const btn = q(card, '[data-part="r-zigbee"]'), w0 = btn.getBoundingClientRect().width;
     btn.click();
-    check('Erstes Tippen schaltet nur scharf', btn.classList.contains('arm') && calls.length === 0 && text(card, '[data-part="r-zigbee"] .rl') === 'Nochmal tippen');
+    check('Erstes Tippen schaltet nur scharf', btn.classList.contains('arm') && calls.length === 0 && text(card, '[data-part="r-zigbee"] .rl') === 'Bestätigen');
+    check('„Bestätigen" ändert die Button-Breite nicht und passt hinein', btn.getBoundingClientRect().width === w0 &&
+      btn.querySelector('.rl').scrollWidth <= btn.querySelector('.rl').clientWidth + 1);
     const s = baseStates();
     s['update.slzb_mrw10u_zigbee_firmware'] = st('on', {installed_version: '20250321', latest_version: '20250701'});
     set(s);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.1 - 2026-12-18 (Fork PetziAt)
+
+- Bestätigungstext am Neustart-Button „Bestätigen" / „Confirm" statt „Nochmal tippen" / „Tap again"; Neustart-Buttons mit fester Breite, damit kein Zustand die Zeile verschiebt.
+
 ## 3.1.0 - 2026-12-17 (Fork PetziAt)
 
 - Eingebettete Heading-Card wieder entfernt (Überschrift kommt als eigene Heading-Card in den Abschnitt); Option `heading` entfällt.
